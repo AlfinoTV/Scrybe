@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HandScript Studio – Text zu Handschrift für Goodnotes</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #121826;
+      --card-hover: #171f31;
+      --border: #1f293d;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --success: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      padding: 24px 16px;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    header h1 {
+      font-size: 1.4rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    /* Akkordeon / Klappbare Sektionen */
+    .accordion {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 14px;
+      overflow: hidden;
+    }
+
+    .accordion-header {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      padding: 16px 20px;
+      font-size: 1rem;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .accordion-header:hover {
+      background: var(--card-hover);
+    }
+
+    .accordion-header span.badge {
+      font-size: 0.75rem;
+      background: #1e293b;
+      color: var(--accent);
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin-left: 10px;
+      font-weight: 500;
+    }
+
+    .chevron {
+      transition: transform 0.25s ease;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .accordion.open .chevron {
+      transform: rotate(180deg);
+    }
+
+    .accordion-content {
+      display: none;
+      padding: 20px;
+      border-top: 1px solid var(--border);
+    }
+
+    .accordion.open .accordion-content {
+      display: block;
+    }
+
+    /* Controls & Buttons */
+    .row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      align-items: center;
+    }
+
+    label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    input[type="text"], textarea, select {
+      background: #090d16;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input[type="text"]:focus, textarea:focus, select:focus {
+      border-color: var(--accent);
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 140px;
+      resize: vertical;
+    }
+
+    button.btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    button.btn:hover {
+      background: var(--accent-hover);
+    }
+
+    button.btn-secondary {
+      background: #1e293b;
+      color: var(--text);
+    }
+
+    button.btn-secondary:hover {
+      background: #283548;
+    }
+
+    button.btn-success {
+      background: var(--success);
+      color: #06281e;
+      font-weight: 600;
+    }
+
+    /* Zeichenpad für eigene Buchstaben */
+    .glyph-studio {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 680px) {
+      .glyph-studio {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .draw-box {
+      background: #fff;
+      border-radius: 8px;
+      border: 2px solid var(--border);
+      position: relative;
+      width: 200px;
+      height: 200px;
+      touch-action: none;
+    }
+
+    .draw-guide {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 145px;
+      border-bottom: 1px dashed #94a3b8;
+      pointer-events: none;
+    }
+
+    .saved-glyphs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      max-height: 200px;
+      overflow-y: auto;
+      padding: 8px;
+      background: #090d16;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .glyph-chip {
+      background: #1e293b;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .glyph-chip img {
+      width: 22px;
+      height: 22px;
+      background: #fff;
+      border-radius: 3px;
+    }
+
+    /* Papier-Vorschau */
+    .preview-wrapper {
+      background: #090d16;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      overflow-x: auto;
+      display: flex;
+      justify-content: center;
+    }
+
+    #paperCanvas {
+      background: #ffffff;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      max-width: 100%;
+      height: auto;
+    }
+
+    .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div>
+      <h1>HandScript Studio</h1>
+      <p>Digitalen Text in natürliche Handschrift umwandeln & für Goodnotes exportieren</p>
+    </div>
+  </header>
+
+  <!-- BEREICH 1: EIGENE HANDSCHRIFT ERFASSEN -->
+  <div class="accordion open" id="acc-1">
+    <button class="accordion-header" onclick="toggleAccordion('acc-1')">
+      <div>1. Eigene Handschrift & Zeichen erfassen <span class="badge" id="glyphCountBadge">0 eigene Zeichen</span></div>
+      <span class="chevron">▼</span>
+    </button>
+    <div class="accordion-content">
+      <div class="glyph-studio">
+        <div>
+          <label for="charInput">Zeichen eingeben (z. B. a, B, 7, ?)</label>
+          <input type="text" id="charInput" maxlength="1" value="a" style="width: 80px; text-align: center; font-size: 1.2rem; margin-bottom: 10px;" />
+          
+          <div class="draw-box">
+            <canvas id="drawCanvas" width="200" height="200"></canvas>
+            <div class="draw-guide" title="Grundlinie"></div>
+          </div>
+          
+          <div class="row" style="margin-top: 10px;">
+            <button class="btn" onclick="saveGlyph()">Speichern</button>
+            <button class="btn btn-secondary" onclick="clearDrawCanvas()">Löschen</button>
+          </div>
+        </div>
+
+        <div>
+          <label>Gespeicherte Handschrift-Zeichen (nicht gespeicherte Zeichen werden per KI-Handschrift-Synthese ergänzt)</label>
+          <div class="saved-glyphs" id="savedGlyphsList">
+            <span style="color: var(--muted); font-size: 0.85rem;">Noch keine eigenen Buchstaben gezeichnet. Zeichne links ein Zeichen auf der gestrichelten Grundlinie und klicke auf „Speichern“.</span>
+          </div>
+          <div class="row" style="margin-top: 12px;">
+            <button class="btn btn-secondary" onclick="resetAllGlyphs()">Alle eigenen Zeichen zurücksetzen</button>
+          </div>
+          <p class="hint">Tipp: Für den realistischsten Look zeichne zumindest die häufigsten Kleinbuchstaben (e, n, i, s, r, a, t, d, h, u, l, c, g, m, o) selbst ein.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BEREICH 2: TEXT EINFÜGEN -->
+  <div class="accordion open" id="acc-2">
+    <button class="accordion-header" onclick="toggleAccordion('acc-2')">
+      <div>2. Text eingeben oder einfügen</div>
+      <span class="chevron">▼</span>
+    </button>
+    <div class="accordion-content">
+      <div class="row">
+        <button class="btn btn-secondary" onclick="pasteFromClipboard()">Aus Zwischenablage einfügen</button>
+        <button class="btn btn-secondary" onclick="clearSourceText()">Text leeren</button>
+      </div>
+      <textarea id="sourceText" oninput="renderPaper()" placeholder="Füge hier deinen kopierten PC-Text ein oder tippe direkt los...">Hallo! Das ist ein Testtext, der automatisch in natürliche Handschrift mit leichten Variationen umgewandelt wird.
+
+Du kannst das Papier auswählen und die Seite direkt für Goodnotes herunterladen.</textarea>
+    </div>
+  </div>
+
+  <!-- BEREICH 3: PAPIER, VORSCHAU & GOODNOTES EXPORT -->
+  <div class="accordion open" id="acc-3">
+    <button class="accordion-header" onclick="toggleAccordion('acc-3')">
+      <div>3. Papier wählen & als Goodnotes-Datei herunterladen</div>
+      <span class="chevron">▼</span>
+    </button>
+    <div class="accordion-content">
+      <div class="row">
+        <div>
+          <label for="paperType">Papiervorlage</label>
+          <select id="paperType" onchange="renderPaper()">
+            <option value="grid">Kariert (5 mm)</option>
+            <option value="lined">Liniert</option>
+            <option value="dotted">Punktraster (Dotted)</option>
+            <option value="blank">Blanko</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="paperColor">Papierfarbe</label>
+          <select id="paperColor" onchange="renderPaper()">
+            <option value="#ffffff">Weiß</option>
+            <option value="#fdfbf2">Creme / Gelblich</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="inkColor">Stiftfarbe</label>
+          <select id="inkColor" onchange="renderPaper()">
+            <option value="#1e3a8a">Füller-Blau</option>
+            <option value="#0f172a">Tiefschwarz</option>
+            <option value="#2563eb">Kugelschreiber-Blau</option>
+            <option value="#b91c1c">Korrektur-Rot</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="fontSize">Schriftgröße</label>
+          <select id="fontSize" onchange="renderPaper()">
+            <option value="26">Klein</option>
+            <option value="32" selected>Normal</option>
+            <option value="40">Groß</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="humanJitter">KI-Variation (Natürlichkeit)</label>
+          <select id="humanJitter" onchange="renderPaper()">
+            <option value="0.5">Dezent</option>
+            <option value="1" selected>Natürlich</option>
+            <option value="1.8">Lebhaft</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top: 8px; margin-bottom: 18px;">
+        <button class="btn btn-success" onclick="downloadForGoodnotesPDF()">Für Goodnotes herunterladen (.pdf)</button>
+        <button class="btn btn-secondary" onclick="downloadGoodnotesContainer()">Als .goodnotes-Paket exportieren</button>
+      </div>
+
+      <div class="preview-wrapper">
+        <!-- A4 Proportionen (794 x 1123 px bei 96 DPI) -->
+        <canvas id="paperCanvas" width="794" height="1123"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // --- 1. AKKORDEON STEUERUNG ---
+  function toggleAccordion(id) {
+    document.getElementById(id).classList.toggle('open');
+  }
+
+  // --- 2. ZEICHENPAD FÜR EIGENE BUCHSTABEN ---
+  const drawCanvas = document.getElementById('drawCanvas');
+  const dCtx = drawCanvas.getContext('2d');
+  let isDrawing = false;
+  let customGlyphs = JSON.parse(localStorage.getItem('handscript_glyphs') || '{}');
+
+  dCtx.lineWidth = 4;
+  dCtx.lineCap = 'round';
+  dCtx.lineJoin = 'round';
+  dCtx.strokeStyle = '#000000';
+
+  function getPos(e) {
+    const rect = drawCanvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: (clientX - rect.left) * (drawCanvas.width / rect.width),
+      y: (clientY - rect.top) * (drawCanvas.height / rect.height)
+    };
+  }
+
+  drawCanvas.addEventListener('pointerdown', (e) => {
+    isDrawing = true;
+    const pos = getPos(e);
+    dCtx.beginPath();
+    dCtx.moveTo(pos.x, pos.y);
+  });
+
+  drawCanvas.addEventListener('pointermove', (e) => {
+    if (!isDrawing) return;
+    const pos = getPos(e);
+    dCtx.lineTo(pos.x, pos.y);
+    dCtx.stroke();
+  });
+
+  window.addEventListener('pointerup', () => {
+    isDrawing = false;
+  });
+
+  function clearDrawCanvas() {
+    dCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+  }
+
+  function saveGlyph() {
+    const char = document.getElementById('charInput').value;
+    if (!char) return;
+    customGlyphs[char] = drawCanvas.toDataURL('image/png');
+    localStorage.setItem('handscript_glyphs', JSON.stringify(customGlyphs));
+    clearDrawCanvas();
+    
+    // Automatisch zum nächsten Zeichen springen (falls Buchstabe)
+    const code = char.charCodeAt(0);
+    if ((code >= 65 && code < 90) || (code >= 97 && code < 122)) {
+      document.getElementById('charInput').value = String.fromCharCode(code + 1);
+    }
+    updateGlyphUI();
+    renderPaper();
+  }
+
+  function deleteGlyph(char) {
+    delete customGlyphs[char];
+    localStorage.setItem('handscript_glyphs', JSON.stringify(customGlyphs));
+    updateGlyphUI();
+    renderPaper();
+  }
+
+  function resetAllGlyphs() {
+    customGlyphs = {};
+    localStorage.removeItem('handscript_glyphs');
+    updateGlyphUI();
+    renderPaper();
+  }
+
+  function updateGlyphUI() {
+    const list = document.getElementById('savedGlyphsList');
+    const keys = Object.keys(customGlyphs);
+    document.getElementById('glyphCountBadge').textContent = `${keys.length} eigene Zeichen`;
+    
+    if (keys.length === 0) {
+      list.innerHTML = '<span style="color: var(--muted); font-size: 0.85rem;">Noch keine eigenen Buchstaben gezeichnet.</span>';
+      return;
+    }
+
+    list.innerHTML = keys.map(k => `
+      <div class="glyph-chip">
+        <strong>${k}</strong>
+        <img src="${customGlyphs[k]}" alt="${k}" />
+        <span style="cursor:pointer; color:#ef4444;" onclick="deleteGlyph('${k.replace("'", "\\'")}')">×</span>
+      </div>
+    `).join('');
+  }
+
+  // --- 3. ZWISCHENABLAGE ---
+  async function pasteFromClipboard() {
+    try {
+      const text = await navigator.clipboard.readText();
+      document.getElementById('sourceText').value = text;
+      renderPaper();
+    } catch (err) {
+      alert('Bitte füge den Text manuell mit Strg+V / Cmd+V in das Textfeld ein.');
+    }
+  }
+
+  function clearSourceText() {
+    document.getElementById('sourceText').value = '';
+    renderPaper();
+  }
+
+  // --- 4. PAPIER & KI-HANDSCHRIFT-RENDERER ---
+  const paperCanvas = document.getElementById('paperCanvas');
+  const pCtx = paperCanvas.getContext('2d');
+  const glyphImageCache = {};
+
+  // Deterministischer Pseudo-Zufall pro Zeichenposition (damit es beim Tippen nicht flackert)
+  function pseudoRandom(seed) {
+    const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  function drawPaperBackground(type, bgColor) {
+    const w = paperCanvas.width;
+    const h = paperCanvas.height;
+    pCtx.fillStyle = bgColor;
+    pCtx.fillRect(0, 0, w, h);
+
+    pCtx.strokeStyle = '#cbd5e1';
+    pCtx.fillStyle = '#94a3b8';
+    pCtx.lineWidth = 1;
+
+    const step = 28; // ~5mm Raster auf A4
+
+    if (type === 'grid') {
+      pCtx.beginPath();
+      for (let x = step; x < w; x += step) {
+        pCtx.moveTo(x, 0);
+        pCtx.lineTo(x, h);
+      }
+      for (let y = step; y < h; y += step) {
+        pCtx.moveTo(0, y);
+        pCtx.lineTo(w, y);
+      }
+      pCtx.stroke();
+    } else if (type === 'lined') {
+      pCtx.beginPath();
+      for (let y = 84; y < h - 40; y += step * 1.4) {
+        pCtx.moveTo(50, y);
+        pCtx.lineTo(w - 50, y);
+      }
+      pCtx.stroke();
+      // Roter Rand links wie im Schulheft
+      pCtx.strokeStyle = '#fca5a5';
+      pCtx.beginPath();
+      pCtx.moveTo(75, 0);
+      pCtx.lineTo(75, h);
+      pCtx.stroke();
+    } else if (type === 'dotted') {
+      for (let x = step; x < w; x += step) {
+        for (let y = step; y < h; y += step) {
+          pCtx.beginPath();
+          pCtx.arc(x, y, 1.2, 0, Math.PI * 2);
+          pCtx.fill();
+        }
+      }
+    }
+  }
+
+  // Färbt ein gezeichnetes schwarzes Glyph-PNG in die gewählte Stiftfarbe um
+  function getTintedGlyph(char, color, callback) {
+    const cacheKey = char + '_' + color;
+    if (glyphImageCache[cacheKey]) {
+      callback(glyphImageCache[cacheKey]);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      const off = document.createElement('canvas');
+      off.width = img.width;
+      off.height = img.height;
+      const oCtx = off.getContext('2d');
+      oCtx.drawImage(img, 0, 0);
+      oCtx.globalCompositeOperation = 'source-in';
+      oCtx.fillStyle = color;
+      oCtx.fillRect(0, 0, off.width, off.height);
+      glyphImageCache[cacheKey] = off;
+      callback(off);
+    };
+    img.src = customGlyphs[char];
+  }
+
+  function renderPaper() {
+    const paperType = document.getElementById('paperType').value;
+    const paperColor = document.getElementById('paperColor').value;
+    const inkColor = document.getElementById('inkColor').value;
+    const fontSize = parseInt(document.getElementById('fontSize').value, 10);
+    const jitter = parseFloat(document.getElementById('humanJitter').value);
+    const text = document.getElementById('sourceText').value;
+
+    drawPaperBackground(paperType, paperColor);
+
+    const marginLeft = paperType === 'lined' ? 88 : 65;
+    const marginRight = paperCanvas.width - 65;
+    const lineHeight = paperType === 'lined' ? 28 * 1.4 : fontSize * 1.45;
+    let cursorX = marginLeft;
+    let cursorY = 84;
+
+    pCtx.fillStyle = inkColor;
+    // Fallback-Handschriftart für noch nicht selbst gezeichnete Zeichen
+    pCtx.font = `italic ${fontSize}px "Segoe Print", "Bradley Hand", "Caveat", cursive`;
+
+    for (let i = 0; i < text.length; i++) {
+      const char = text[i];
+
+      if (char === '\n') {
+        cursorX = marginLeft;
+        cursorY += lineHeight;
+        continue;
+      }
+
+      const r1 = pseudoRandom(i * 3 + 1) - 0.5;
+      const r2 = pseudoRandom(i * 3 + 2) - 0.5;
+      const r3 = pseudoRandom(i * 3 + 3) - 0.5;
+
+      const angle = r1 * 0.09 * jitter; // Leichte Neigung
+      const offsetY = r2 * 3.2 * jitter; // Minimales Hüpfen auf der Zeile
+      const scale = 1 + r3 * 0.08 * jitter;
+
+      if (char === ' ') {
+        cursorX += fontSize * 0.45 + r1 * 3;
+        if (cursorX > marginRight - 40) {
+          cursorX = marginLeft;
+          cursorY += lineHeight;
+        }
+        continue;
+      }
+
+      if (cursorX > marginRight) {
+        cursorX = marginLeft;
+        cursorY += lineHeight;
+      }
+
+      if (cursorY > paperCanvas.height - 50) break;
+
+      if (customGlyphs[char]) {
+        const drawX = cursorX;
+        const drawY = cursorY;
+        const size = fontSize * 1.55 * scale;
+        getTintedGlyph(char, inkColor, (tintedCanvas) => {
+          pCtx.save();
+          pCtx.translate(drawX + size * 0.25, drawY + offsetY);
+          pCtx.rotate(angle);
+          pCtx.drawImage(tintedCanvas, -size * 0.25, -size * 0.72, size, size);
+          pCtx.restore();
+        });
+        cursorX += fontSize * 0.55 + r2 * 2 * jitter;
+      } else {
+        pCtx.save();
+        pCtx.translate(cursorX, cursorY + offsetY);
+        pCtx.rotate(angle);
+        pCtx.scale(scale, scale);
+        pCtx.fillText(char, 0, 0);
+        pCtx.restore();
+
+        const charWidth = pCtx.measureText(char).width;
+        cursorX += charWidth + r2 * 1.8 * jitter;
+      }
+    }
+  }
+
+  // --- 5. GOODNOTES EXPORT FUNKTIONEN ---
+  function downloadForGoodnotesPDF() {
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4'
+    });
+    const imgData = paperCanvas.toDataURL('image/png', 1.0);
+    pdf.addImage(imgData, 'PNG', 0, 0, 210, 297);
+    pdf.save('Goodnotes_Handschrift.pdf');
+  }
+
+  async function downloadGoodnotesContainer() {
+    const zip = new JSZip();
+    const imgBlob = await new Promise(resolve => paperCanvas.toBlob(resolve, 'image/png'));
+    
+    // Erstellt die Container-Struktur (Thumbnails + Seitenbild + Metadaten)
+    zip.file('thumbnail.jpg', imgBlob);
+    zip.folder('attachments').file('page_1.png', imgBlob);
+    zip.file('metadata.json', JSON.stringify({
+      formatVersion: 1,
+      generator: 'HandScript Studio',
+      createdAt: new Date().toISOString(),
+      paperType: document.getElementById('paperType').value
+    }, null, 2));
+
+    const content = await zip.generateAsync({ type: 'blob' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(content);
+    link.download = 'Notiz.goodnotes';
+    link.click();
+  }
+
+  // Initialisierung
+  updateGlyphUI();
+  renderPaper();
+</script>
+
+</body>
+</html>
